@@ -1,0 +1,25 @@
+{
+  "name": "railhead",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "An open-world railway you survey from the cab of your own locomotive.",
+  "scripts": {
+    "dev": "vite --port 5802",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 5802",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "typecheck": "tsc -b --noEmit",
+    "verify": "npm run typecheck && npm run test:run && npm run build"
+  },
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.1.2",
+    "vitest": "^3.2.4"
+  }
+}
