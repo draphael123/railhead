@@ -44,10 +44,12 @@ import {
   type Consist,
   type Controls,
   type TrainState,
+  type Wagon,
   type Weather,
   consistMass,
   initialState,
   makeConsist,
+  minCurveRadius,
   releasedControls,
   ruling,
   step,
@@ -71,6 +73,8 @@ import {
   totalLength,
 } from './rail/line'
 import { type Card, type Deck, commit, describe, exhausted, makeDeck, oriented, turn } from './game/deck'
+import { shell } from './ui/shell'
+import { LOCO_BY_NAME, WEATHER_BY_NAME, type Settings } from './ui/settings'
 import {
   type Settlement,
   population,
@@ -114,6 +118,16 @@ interface Game {
   message: string
 }
 
+/**
+ * The load every engine is given. Kept in one place so that changing which
+ * locomotive is on the front changes the engine and nothing else — the whole
+ * point of the roster is that the same train behaves differently depending on
+ * what is pulling it.
+ */
+const CONSTRUCTION_TRAIN: Wagon['kind'][] = [
+  'rail', 'rail', 'sleepers', 'sleepers', 'ballast', 'ballast', 'ballast', 'van',
+]
+
 const game: Game = {
   table: emptyTable(),
   deck: makeDeck(Math.floor(Math.random() * 1e6)),
@@ -124,7 +138,7 @@ const game: Game = {
   dragFrom: null,
   preview: null,
   targetGrade: EASY_GRADE,
-  consist: makeConsist(MOGUL, ['rail', 'rail', 'sleepers', 'sleepers', 'ballast', 'ballast', 'ballast', 'van']),
+  consist: makeConsist(MOGUL, CONSTRUCTION_TRAIN),
   train: initialState(),
   controls: releasedControls(),
   weather: DRY,
@@ -140,6 +154,36 @@ const settlementMeshes = new Map<string, Group>()
 let trackGroup: Group | null = null
 let trainModel: ReturnType<typeof buildTrain> | null = null
 const ghost = new Group()
+
+/* ------------------------------------------------------------------ shell */
+
+/**
+ * Settings are applied live rather than only at the start, so a player can
+ * swap the engine mid-game and watch the same line become layable or not.
+ * That is the fastest way to make the roster's argument, so it is worth the
+ * train being rebuilt underneath them.
+ */
+function applySettings(s: Settings) {
+  const swapped = game.consist.loco !== LOCO_BY_NAME[s.loco]
+  game.consist = makeConsist(LOCO_BY_NAME[s.loco], CONSTRUCTION_TRAIN)
+  game.weather = WEATHER_BY_NAME[s.weather]
+  ui.setHelp(s.help)
+  rig.setView(s.view)
+  if (swapped && trainModel) {
+    stage.props.remove(trainModel.group)
+    trainModel = null
+  }
+}
+
+const menu = shell(document.getElementById('app')!, {
+  onStart(s) {
+    applySettings(s)
+    game.message = 'Place boards to build the country. E to survey a line, G to drive it.'
+  },
+  onChange: applySettings,
+})
+
+applySettings(menu.settings)
 stage.props.add(ghost)
 
 function syncBoards() {
@@ -324,6 +368,15 @@ canvas.addEventListener('wheel', (e) => {
 
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase()
+
+  // Escape is the only key the shell wants, and while it has a panel up it
+  // wants all of them — otherwise the regulator opens behind the settings.
+  if (k === 'escape') {
+    e.preventDefault()
+    menu.toggleSettings()
+    return
+  }
+  if (menu.blocking) return
 
   if (k === '1') rig.setView('table')
   if (k === '2') rig.setView('chase')
@@ -571,6 +624,21 @@ function frame(now: number) {
   )
   stage.key.target.updateMatrixWorld()
 
+  pushUI()
+  render()
+  requestAnimationFrame(frame)
+}
+
+/**
+ * Hand the current state to the instruments and to the tutorial.
+ *
+ * Called from the animation frame and from the watchdog both, because a
+ * backgrounded tab fires no animation frames and the watchdog used to redraw
+ * the scene without refreshing the panels — so the picture moved while the
+ * gauges sat frozen, which reads as a broken game rather than a stalled
+ * scheduler.
+ */
+function pushUI() {
   ui.update({
     mode: game.mode,
     view: rig.view,
@@ -590,8 +658,17 @@ function frame(now: number) {
     route: game.route,
   })
 
-  render()
-  requestAnimationFrame(frame)
+  // One way only: the tutorial reads this and can never write back.
+  menu.sync({
+    mode: game.mode,
+    loco: game.consist.loco.name,
+    holds: ruling(game.consist, game.weather),
+    minRadius: minCurveRadius(game.consist.loco),
+    boards: game.table.sections.size,
+    lineMetres: game.network.edges.reduce((n, edge) => n + edge.length, 0),
+    speed: game.train.v,
+    surveying: game.preview !== null,
+  })
 }
 
 stage.renderer.setSize(innerWidth, innerHeight, false)
@@ -606,6 +683,7 @@ setInterval(() => {
   if (performance.now() - previous > 500) {
     previous = performance.now()
     rig.update(1 / 30)
+    pushUI()
     render()
   }
 }, 250)

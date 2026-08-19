@@ -71,6 +71,11 @@ export function hud(root: HTMLElement) {
   let handStamp = ''
 
   return {
+    /** The key hints along the bottom, which the player can turn off. */
+    setHelp(on: boolean) {
+      help.style.display = on ? '' : 'none'
+    },
+
     update(s: HudState) {
       /* --- the top line ---------------------------------------------- */
       const holds = ruling(s.consist, s.weather)
