@@ -76,6 +76,18 @@ export interface LocoSpec {
   steamRate: number
   /** Fractions of a glass spent per joule of work at the drawbar. */
   steamPerJoule: number
+  /**
+   * How many axles are coupled to the rods. Divides the adhesive mass into
+   * the axle load, which is what a bridge or a length of ballast actually
+   * feels.
+   */
+  drivingAxles: number
+  /**
+   * Metres between the outermost coupled axles. Nothing between them can
+   * steer, so this — not the total length — is what decides how tight a
+   * curve she will take.
+   */
+  rigidWheelbase: number
 }
 
 /**
@@ -104,7 +116,84 @@ export const MOGUL: LocoSpec = {
   boilerPressure: 1_030_000, // 150 psi
   steamRate: 0.008,
   steamPerJoule: 1.4e-8,
+  drivingAxles: 3,
+  rigidWheelbase: 4.5,
 }
+
+/**
+ * A light bogie engine with big wheels and only two coupled axles. Built to
+ * run, not to pull: the leading truck holds her steady at speed and the short
+ * rigid wheelbase takes curves nothing else will, but with barely half the
+ * Mogul's weight pressed onto the rails she runs out of grip on any real
+ * bank.
+ *
+ * The engine for easy country you want to cross quickly, and for threading a
+ * line around a hill instead of over it.
+ */
+export const BOGIE: LocoSpec = {
+  name: 'Bogie',
+  mass: 40_000 + 30_000,
+  adhesiveMass: 28_000,
+  startingEffort: 62_000,
+  power: 520_000,
+  maxSpeed: 28, // ~100 km/h, and she is happy there
+  boilerPressure: 1_100_000, // 160 psi
+  steamRate: 0.0075,
+  steamPerJoule: 1.3e-8,
+  drivingAxles: 2,
+  rigidWheelbase: 2.7,
+}
+
+/**
+ * Eight coupled wheels and a boiler to feed them. She will drag a
+ * construction train up a bank that stalls anything else on the roster, and
+ * charges you for it twice: eighteen tonnes on every driving axle, so the
+ * structures under her cost more, and five metres of rigid wheelbase, so the
+ * curves have to open out to let her round them at all.
+ *
+ * The three engines are meant to be a triangle with no dominant corner, which
+ * `describes a triangle` asserts:
+ *
+ *   pull    Consolidation > Mogul > Bogie
+ *   curves  Bogie         > Mogul > Consolidation
+ *   speed   Bogie         > Mogul > Consolidation
+ *
+ * Power costs you curves and bridges. Speed and agility cost you grade.
+ */
+export const CONSOLIDATION: LocoSpec = {
+  name: 'Consolidation',
+  mass: 78_000 + 40_000,
+  adhesiveMass: 72_000,
+  startingEffort: 150_000,
+  power: 700_000,
+  maxSpeed: 13, // ~47 km/h and no argument about it
+  boilerPressure: 1_240_000, // 180 psi
+  steamRate: 0.0105,
+  steamPerJoule: 1.55e-8,
+  drivingAxles: 4,
+  rigidWheelbase: 5.2,
+}
+
+/** Everything in the shed, in the order the works offers them. */
+export const LOCOMOTIVES: LocoSpec[] = [BOGIE, MOGUL, CONSOLIDATION]
+
+/**
+ * Tonnes pressed onto each coupled axle. What a bridge, a culvert or a
+ * stretch of soft ballast has to carry, and the reason the big engine is not
+ * simply the best one.
+ */
+export const axleLoad = (spec: LocoSpec) => spec.adhesiveMass / spec.drivingAxles / 1000
+
+/**
+ * The tightest curve she will round, metres.
+ *
+ * Real minimum radius falls out of flange wear, lateral play and how much
+ * side-rod bind the shed will tolerate, none of which this game models. What
+ * survives is the part the player has to feel: the longer the rigid
+ * wheelbase, the wider the curve, proportionally.
+ */
+export const MIN_RADIUS_PER_METRE = 34
+export const minCurveRadius = (spec: LocoSpec) => MIN_RADIUS_PER_METRE * spec.rigidWheelbase
 
 /* ------------------------------------------------------------- the consist */
 

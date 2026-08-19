@@ -9,6 +9,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  BOGIE,
+  CONSOLIDATION,
+  LOCOMOTIVES,
   MOGUL,
   DRY,
   WET,
@@ -18,11 +21,13 @@ import {
   type Consist,
   type TrackQuery,
   adhesionLimit,
+  axleLoad,
   consistMass,
   constantGrade,
   curveGrade,
   initialState,
   makeConsist,
+  minCurveRadius,
   rollingResistance,
   ruling,
   step,
@@ -258,5 +263,74 @@ describe('determinism', () => {
     expect(a.state.s).toBe(b.state.s)
     expect(a.state.v).toBe(b.state.v)
     expect(a.state.steam).toBe(b.state.steam)
+  })
+})
+
+/* ------------------------------------------------------------ the roster */
+
+/**
+ * The shed is the character sheet, so what matters is not any one engine's
+ * numbers but that the three of them disagree — and disagree in opposite
+ * directions, so that picking one is a real decision rather than an upgrade.
+ */
+describe('the shed', () => {
+  /** Six loaded ballast wagons: the construction train the game is balanced on. */
+  const train = (spec: typeof MOGUL) =>
+    makeConsist(spec, ['ballast', 'ballast', 'ballast', 'ballast', 'ballast', 'ballast'])
+
+  it('describes a triangle with no dominant corner', () => {
+    const pull = (spec: typeof MOGUL) => ruling(train(spec), DRY)
+
+    // Pull: the big engine wins.
+    expect(pull(CONSOLIDATION)).toBeGreaterThan(pull(MOGUL))
+    expect(pull(MOGUL)).toBeGreaterThan(pull(BOGIE))
+
+    // Curves: exactly reversed. Every axle you couple to the rods is another
+    // metre that cannot steer.
+    expect(minCurveRadius(BOGIE)).toBeLessThan(minCurveRadius(MOGUL))
+    expect(minCurveRadius(MOGUL)).toBeLessThan(minCurveRadius(CONSOLIDATION))
+
+    // Speed: reversed again.
+    expect(BOGIE.maxSpeed).toBeGreaterThan(MOGUL.maxSpeed)
+    expect(MOGUL.maxSpeed).toBeGreaterThan(CONSOLIDATION.maxSpeed)
+
+    // And what the structures underneath have to carry, once more reversed,
+    // so the engine that climbs best is also the one that costs most to
+    // build a road for.
+    expect(axleLoad(BOGIE)).toBeLessThan(axleLoad(MOGUL))
+    expect(axleLoad(MOGUL)).toBeLessThan(axleLoad(CONSOLIDATION))
+  })
+
+  it('spreads the ruling gradient far enough to change where a line can go', () => {
+    // 1 in 55, 1 in 36, 1 in 25 on dry rail. Three genuinely different
+    // railways: a bank the Consolidation shrugs at is a wall to the Bogie.
+    expect(1 / ruling(train(BOGIE), DRY)).toBeGreaterThan(45)
+    expect(1 / ruling(train(MOGUL), DRY)).toBeCloseTo(36, 0)
+    expect(1 / ruling(train(CONSOLIDATION), DRY)).toBeLessThan(28)
+  })
+
+  it('keeps the Mogul where the original balance put her', () => {
+    // The engine you start with, quoted at about 1 in 39 by the author of
+    // this file, so 2% is a working railway and 4% is a wall. Anything that
+    // moves this number moves the whole difficulty curve.
+    const held = 1 / ruling(train(MOGUL), DRY)
+    expect(held).toBeGreaterThan(33)
+    expect(held).toBeLessThan(42)
+  })
+
+  it('never lets an engine slip on dry rail, so weather stays an event', () => {
+    // The invariant the original file asserted for the Mogul, now held for
+    // the whole roster: effort is limited by the regulator on a dry day and
+    // by grip on a wet one.
+    for (const spec of LOCOMOTIVES) {
+      expect(spec.startingEffort).toBeLessThan(adhesionLimit(spec, DRY, false))
+      expect(spec.startingEffort).toBeGreaterThan(adhesionLimit(spec, WET, false))
+    }
+  })
+
+  it('costs every engine most of its climb in the wet', () => {
+    for (const spec of LOCOMOTIVES) {
+      expect(ruling(train(spec), WET)).toBeLessThan(ruling(train(spec), DRY) * 0.75)
+    }
   })
 })
